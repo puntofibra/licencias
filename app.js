@@ -385,7 +385,7 @@ function nombreDisp(ua) { ua = String(ua || ''); if (!ua) return 'Dispositivo'; 
 // así arranca al instante y no llama al servidor en cada página que abre el cliente.
 const REVISA_H = 3;
 // versión del loader: al subirla, el panel actualiza los enlaces guardados y Tampermonkey se lo baja solo a los clientes
-const LOADER_V = '2.9';
+const LOADER_V = '2.10';
 async function refrescaEnlaces() {
   try {
     if (!D || !D.inst || localStorage.getItem('loader_v') === LOADER_V) return;
@@ -417,7 +417,14 @@ function loader(l, a) {
     return;
   }
   // diagnóstico: deja en la consola (F12) por qué arranca o no arranca
-  function log() { try { console.info.apply(console, ['%c[' + APP + ']', 'color:#17a34a;font-weight:bold'].concat([].slice.call(arguments))); } catch (e) {} }
+  var diag = [];
+  function log() {
+    var t = [].slice.call(arguments).map(function (v) { try { return typeof v === 'string' ? v : JSON.stringify(v); } catch (e) { return String(v); } }).join(' ');
+    try { console.info('[' + APP + '] ' + t); } catch (e) {}
+    // también en la página (atributo data-fmx-diag-...), para poder verlo desde fuera de Tampermonkey
+    try { diag.push(new Date().toLocaleTimeString() + ' ' + t); document.documentElement.setAttribute('data-fmx-diag-' + APP, diag.join(' | ')); } catch (e) {}
+  }
+  log('cargador inyectado');
   // menú de Tampermonkey: borra la copia guardada y vuelve a preguntar al servidor
   try { GM_registerMenuCommand('🔄 Comprobar licencia ahora', function () { GM_setValue('lic_cache', ''); GM_setValue('lic_no', ''); GM_setValue('lic_err', 0); location.reload(); }); } catch (e) {}
   var dev = GM_getValue('lic_dev', '');
