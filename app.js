@@ -385,7 +385,7 @@ function nombreDisp(ua) { ua = String(ua || ''); if (!ua) return 'Dispositivo'; 
 // así arranca al instante y no llama al servidor en cada página que abre el cliente.
 const REVISA_H = 3;
 // versión del loader: al subirla, el panel actualiza los enlaces guardados y Tampermonkey se lo baja solo a los clientes
-const LOADER_V = '2.7';
+const LOADER_V = '2.8';
 async function refrescaEnlaces() {
   try {
     if (!D || !D.inst || localStorage.getItem('loader_v') === LOADER_V) return;
@@ -595,7 +595,7 @@ function loader(l, a) {
   if (c && c.lic !== LIC) c = null;
   var edad = c ? Date.now() - c.t : Infinity;
   if (c && edad < SIN_RED) lanza(c);       // arranca al instante con la copia guardada
-  if (c && edad < REVISA) return;          // comprobada hace poco: no se llama al servidor
+  if (c && c.code && edad < REVISA) return;   // comprobada hace poco y con código: no se llama al servidor (si la copia está vacía, pregunta siempre)
   var no = null;
   try { no = JSON.parse(GM_getValue('lic_no', '') || 'null'); } catch (e) {}
   // si otro script de la licencia ya ha visto que está pagada después de este "sin pagar", se descarta y se pregunta al servidor
@@ -605,7 +605,9 @@ function loader(l, a) {
     method: 'GET', url: API + '?a=script&k=' + LIC + '&app=' + APP + '&d=' + dev + '&ua=' + encodeURIComponent(navigator.userAgent), timeout: 25000,
     onload: function (x) {
       var r; try { r = JSON.parse(x.responseText); } catch (e) { return; }
-      if (r.ok && r.code) { var n = { t: Date.now(), lic: LIC, code: r.code, run: runAt(r.code) }; GM_setValue('lic_cache', JSON.stringify(n)); GM_setValue('lic_m', JSON.stringify(reglas(r.code))); GM_setValue('lic_no', ''); okConfirmado(); lanza(n); }
+      if (r.ok && r.code) { var n = { t: Date.now(), lic: LIC, code: r.code, run: runAt(r.code) }; GM_setValue('lic_cache', JSON.stringify(n)); GM_setValue('lic_m', JSON.stringify(reglas(r.code))); GM_setValue('lic_no', ''); okConfirmado();
+        // primera vez que llega el código y el script tenía que arrancar al inicio: ya es tarde para esta carga, recarga una vez y sale de la copia
+        if ((!c || !c.code) && n.run === 'document-start' && tocaR(reglas(r.code))) location.reload(); else lanza(n); }
       // licencia al día pero el script aún sin código: queda en espera, sin avisos, y vuelve a mirar a las 3 horas
       else if (r.estado === 'sincodigo') { GM_setValue('lic_cache', JSON.stringify({ t: Date.now(), lic: LIC, code: '', run: 'document-idle' })); GM_setValue('lic_no', ''); }
       else { GM_setValue('lic_cache', ''); GM_setValue('lic_no', JSON.stringify({ t: Date.now(), lic: LIC, r: r })); aviso(r); }
