@@ -385,7 +385,7 @@ function nombreDisp(ua) { ua = String(ua || ''); if (!ua) return 'Dispositivo'; 
 // así arranca al instante y no llama al servidor en cada página que abre el cliente.
 const REVISA_H = 3;
 // versión del loader: al subirla, el panel actualiza los enlaces guardados y Tampermonkey se lo baja solo a los clientes
-const LOADER_V = '2.8';
+const LOADER_V = '2.9';
 async function refrescaEnlaces() {
   try {
     if (!D || !D.inst || localStorage.getItem('loader_v') === LOADER_V) return;
@@ -416,6 +416,10 @@ function loader(l, a) {
     if (document.documentElement) marca(); else document.addEventListener('readystatechange', marca);
     return;
   }
+  // diagnóstico: deja en la consola (F12) por qué arranca o no arranca
+  function log() { try { console.info.apply(console, ['%c[' + APP + ']', 'color:#17a34a;font-weight:bold'].concat([].slice.call(arguments))); } catch (e) {} }
+  // menú de Tampermonkey: borra la copia guardada y vuelve a preguntar al servidor
+  try { GM_registerMenuCommand('🔄 Comprobar licencia ahora', function () { GM_setValue('lic_cache', ''); GM_setValue('lic_no', ''); GM_setValue('lic_err', 0); location.reload(); }); } catch (e) {}
   var dev = GM_getValue('lic_dev', '');
   if (!dev) { dev = 'tm-' + Math.random().toString(36).slice(2) + Date.now().toString(36); GM_setValue('lic_dev', dev); }
 
@@ -472,11 +476,12 @@ function loader(l, a) {
   }
   function lanza(c) {
     if (lanzado || !c || !c.code) return; lanzado = true;
-    if (!tocaR(reglas(c.code))) return;
+    if (!tocaR(reglas(c.code))) return log('esta dirección no está en los @match del script');
     cuando(c.run, function () {
       try {
-        if (!sinGrants(c.code)) return Function.apply(null, NOMBRES.concat(c.code)).apply(null, VALORES);
-        if (enPagina(c.code)) return;
+        if (!sinGrants(c.code)) { log('arrancado (' + c.run + ', con permisos GM)'); return Function.apply(null, NOMBRES.concat(c.code)).apply(null, VALORES); }
+        if (enPagina(c.code)) return log('arrancado dentro de la página (' + c.run + ')');
+        log('la web no deja meter scripts: arrancado con el plan B');
         Function.apply(null, NOMBRES.concat('with (unsafeWindow) {\n' + c.code + '\n}')).apply(null, VALORES);
       } catch (e) { console.error('[' + APP + ']', e); }
     });
@@ -594,17 +599,19 @@ function loader(l, a) {
   try { c = JSON.parse(GM_getValue('lic_cache', '') || 'null'); } catch (e) {}
   if (c && c.lic !== LIC) c = null;
   var edad = c ? Date.now() - c.t : Infinity;
+  log('cargador ${LOADER_V} · copia guardada: ' + (c ? (c.code ? 'con código, de hace ' + Math.round(edad / 60000) + ' min' : 'vacía') : 'ninguna'));
   if (c && edad < SIN_RED) lanza(c);       // arranca al instante con la copia guardada
   if (c && c.code && edad < REVISA) return;   // comprobada hace poco y con código: no se llama al servidor (si la copia está vacía, pregunta siempre)
   var no = null;
   try { no = JSON.parse(GM_getValue('lic_no', '') || 'null'); } catch (e) {}
   // si otro script de la licencia ya ha visto que está pagada después de este "sin pagar", se descarta y se pregunta al servidor
-  if (!c && no && no.lic === LIC && Date.now() - no.t < 600000 && okVisto() < no.t) return aviso(no.r);   // bloqueada: vuelve a preguntar a los 10 min
+  if (!c && no && no.lic === LIC && Date.now() - no.t < 600000 && okVisto() < no.t) { log('el servidor dijo hace poco que no está disponible; vuelve a preguntar a los 10 min', no.r); return aviso(no.r); }   // bloqueada: vuelve a preguntar a los 10 min
 
   GM_xmlhttpRequest({
     method: 'GET', url: API + '?a=script&k=' + LIC + '&app=' + APP + '&d=' + dev + '&ua=' + encodeURIComponent(navigator.userAgent), timeout: 25000,
     onload: function (x) {
-      var r; try { r = JSON.parse(x.responseText); } catch (e) { return; }
+      var r; try { r = JSON.parse(x.responseText); } catch (e) { return log('respuesta no válida del servidor', x.status, String(x.responseText || '').slice(0, 200)); }
+      log('servidor: ' + (r.ok ? 'OK' : 'NO') + ' · estado ' + r.estado + (r.code ? ' · con código' : ' · sin código'), r.ok ? '' : r);
       if (r.ok && r.code) { var n = { t: Date.now(), lic: LIC, code: r.code, run: runAt(r.code) }; GM_setValue('lic_cache', JSON.stringify(n)); GM_setValue('lic_m', JSON.stringify(reglas(r.code))); GM_setValue('lic_no', ''); okConfirmado();
         // primera vez que llega el código y el script tenía que arrancar al inicio: ya es tarde para esta carga, recarga una vez y sale de la copia
         if ((!c || !c.code) && n.run === 'document-start' && tocaR(reglas(r.code))) location.reload(); else lanza(n); }
@@ -612,7 +619,7 @@ function loader(l, a) {
       else if (r.estado === 'sincodigo') { GM_setValue('lic_cache', JSON.stringify({ t: Date.now(), lic: LIC, code: '', run: 'document-idle' })); GM_setValue('lic_no', ''); }
       else { GM_setValue('lic_cache', ''); GM_setValue('lic_no', JSON.stringify({ t: Date.now(), lic: LIC, r: r })); aviso(r); }
     },
-    onerror: function () {}, ontimeout: function () {}
+    onerror: function (e) { log('no se pudo conectar con el servidor', e && (e.error || e.status)); }, ontimeout: function () { log('el servidor tardó demasiado en responder'); }
   });
 })();
 `;
