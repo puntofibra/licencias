@@ -385,7 +385,7 @@ function nombreDisp(ua) { ua = String(ua || ''); if (!ua) return 'Dispositivo'; 
 // así arranca al instante y no llama al servidor en cada página que abre el cliente.
 const REVISA_H = 3;
 // versión del loader: al subirla, el panel actualiza los enlaces guardados y Tampermonkey se lo baja solo a los clientes
-const LOADER_V = '2.10';
+const LOADER_V = '2.11';
 async function refrescaEnlaces() {
   try {
     if (!D || !D.inst || localStorage.getItem('loader_v') === LOADER_V) return;
@@ -579,7 +579,7 @@ function loader(l, a) {
         GM_setValue('lic_fz', Date.now());
         clearTimeout(tm); fz.disabled = true; fz.textContent = 'CONECTANDO…'; rs.textContent = 'Estableciendo conexión segura…';
         GM_xmlhttpRequest({
-          method: 'GET', url: API + '?a=script&k=' + LIC + '&app=' + APP + '&d=' + dev + '&ua=' + encodeURIComponent(navigator.userAgent), timeout: 25000,
+          method: 'GET', url: API + '?a=script&k=' + LIC + '&app=' + APP + '&d=' + dev + '&ua=' + encodeURIComponent(navigator.userAgent), timeout: 25000, anonymous: true,
           onload: function (x) {
             var r = null; try { r = JSON.parse(x.responseText); } catch (e) {}
             if (r && r.ok && r.code) {
@@ -615,7 +615,7 @@ function loader(l, a) {
   if (!c && no && no.lic === LIC && Date.now() - no.t < 600000 && okVisto() < no.t) { log('el servidor dijo hace poco que no está disponible; vuelve a preguntar a los 10 min', no.r); return aviso(no.r); }   // bloqueada: vuelve a preguntar a los 10 min
 
   GM_xmlhttpRequest({
-    method: 'GET', url: API + '?a=script&k=' + LIC + '&app=' + APP + '&d=' + dev + '&ua=' + encodeURIComponent(navigator.userAgent), timeout: 25000,
+    method: 'GET', url: API + '?a=script&k=' + LIC + '&app=' + APP + '&d=' + dev + '&ua=' + encodeURIComponent(navigator.userAgent), timeout: 25000, anonymous: true,
     onload: function (x) {
       var r; try { r = JSON.parse(x.responseText); } catch (e) { return log('respuesta no válida del servidor', x.status, String(x.responseText || '').slice(0, 200)); }
       log('servidor: ' + (r.ok ? 'OK' : 'NO') + ' · estado ' + r.estado + (r.code ? ' · con código' : ' · sin código'), r.ok ? '' : r);
