@@ -755,9 +755,9 @@ function tarjetaMypos() {
   return `<div class="card bloque st mpos"><h3>${ic('pagos')}Pagos myPOS automáticos<span class="chip ${D.myposOn ? 'c-ok' : 'c-warn'}" style="margin-left:auto">${D.myposOn ? 'Activo' : 'Sin activar'}</span></h3>
   <p class="ds">${D.myposOn ? 'Cada 10 minutos se leen los avisos de pago de myPOS de tu Gmail y se renueva sola la licencia: por el código que el cliente escribe en el motivo o, si no lo pone, por el importe cuando solo hay una licencia pendiente con ese precio.' + (D.myposUlt ? ' Última revisión: ' + horaDe(D.myposUlt) + '.' : '') : 'Todavía no está activado en el servidor.'}</p>
   ${sin.length ? `<h5 class="c-warn">Sin asignar (${sin.length})</h5>` + sin.map(g => `<div class="mp"><div class="g"><b>${eur(g.importe)} · ${esc(g.de || 'Sin nombre')}</b><small>${horaDe(g.fecha)} · motivo: «${esc(g.motivo || '—')}»</small><small class="c-warn">${esc(g.nota)}</small></div>
-    <div class="acc"><select class="in" data-sel="${esc(g.id)}"><option value="">Elige la licencia…</option>${opc(g.importe)}</select><button class="btn min ok" data-as="${esc(g.id)}">Asignar</button><button class="btn min" data-ig="${esc(g.id)}">Ignorar</button></div></div>`).join('') : ''}
+    <div class="acc"><select class="in" data-sel="${esc(g.id)}"><option value="">Elige la licencia…</option><option value="__cred">🎟️ Créditos de un gestor de Trimestres (escribir código TRI-…)</option>${opc(g.importe)}</select><button class="btn min ok" data-as="${esc(g.id)}">Asignar</button><button class="btn min" data-ig="${esc(g.id)}">Ignorar</button></div></div>`).join('') : ''}
   ${hechos.length ? `<h5>Últimos pagos</h5>` + hechos.map(g => { const l = D.lics.find(x => x.codigo === g.codigo);
-    return `<div class="fila"><i class="pt ${g.estado === 'asignado' ? 'c-ok' : 'c-mal'}" style="animation:none"></i><div class="g"><b>${eur(g.importe)} · ${esc(l ? l.cliente : g.de || '—')}</b><small>${horaDe(g.fecha)} · ${esc(g.estado === 'asignado' ? '+' + (g.meses || 1) + ' mes' + (g.meses > 1 ? 'es' : '') + ' · ' + g.nota : g.nota)}</small></div></div>`; }).join('') : ''}
+    return `<div class="fila"><i class="pt ${g.estado === 'asignado' ? 'c-ok' : 'c-mal'}" style="animation:none"></i><div class="g"><b>${eur(g.importe)} · ${esc(l ? l.cliente : g.de || '—')}</b><small>${horaDe(g.fecha)} · ${esc(g.estado === 'asignado' && !/^TRI-/.test(g.codigo || '') ? '+' + (g.meses || 1) + ' mes' + (g.meses > 1 ? 'es' : '') + ' · ' + g.nota : g.nota)}</small></div></div>`; }).join('') : ''}
   ${D.myposOn ? `<div class="bts" style="margin-top:12px"><button class="btn" id="bMp">${ic('rec')}Revisar correos ahora</button></div>` : ''}</div>`;
 }
 function eventosMypos() {
@@ -766,6 +766,8 @@ function eventosMypos() {
     if (r.ok) toast(r.nuevos ? r.nuevos + (r.nuevos === 1 ? ' pago nuevo' : ' pagos nuevos') : 'No hay pagos nuevos'); else toast(r.error || 'No se ha podido revisar', true); pinta(); };
   $('#main').querySelectorAll('[data-as]').forEach(x => x.onclick = async () => { const id = x.dataset.as, k = $(`[data-sel="${id}"]`).value;
     if (!k) return toast('Elige la licencia de este pago', true);
+    if (k === '__cred') { const c = (prompt('Código de créditos del gestor (TRI-XXXXXX):') || '').trim().toUpperCase(); if (!/^TRI-[A-Z0-9]{6}$/.test(c)) return toast('Escribe un código como TRI-AB12CD', true);
+      const r2 = await api('myposAsignar', { id, codigo:c }); if (r2.ok) { chispas(innerWidth / 2, innerHeight / 2); toast('Créditos cargados al gestor'); pinta(); } else toast(r2.error, true); return; }
     const r = await api('myposAsignar', { id, codigo:k }); if (r.ok) { chispas(innerWidth / 2, innerHeight / 2); toast('Pago asignado y licencia renovada'); pinta(); } else toast(r.error, true); });
   $('#main').querySelectorAll('[data-ig]').forEach(x => x.onclick = async () => {
     if (await confirma('Ignorar pago', 'Este pago no renovará ninguna licencia. Úsalo para cobros que no son de licencias.', 'Ignorar')) { const r = await api('myposIgnorar', { id:x.dataset.ig }); if (r.ok) { toast('Pago ignorado'); pinta(); } else toast(r.error, true); } });
